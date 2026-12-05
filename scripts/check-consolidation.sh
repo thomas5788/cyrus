@@ -9,6 +9,7 @@ pnpm --filter cyrus-edge-worker exec vitest run src/lifecycle
 pnpm --filter cyrus-edge-worker run typecheck
 (
   cd packages/telegram-tmux-channels
+  bun run typecheck
   bun test tests/native-dsh.test.ts tests/dsh-binding-flow.test.ts tests/terminal-control.test.ts tests/state-repo.test.ts tests/shepherd-protocol-store.test.ts
 )
 (

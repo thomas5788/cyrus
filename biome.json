@@ -7,7 +7,8 @@
 			"!**/.cursor",
 			"!packages/telegram-tmux-channels",
 			"!packages/dsh-telegram-native",
-			"!packages/dsh-telegram-live"
+			"!packages/dsh-telegram-live",
+			"!vendor/github-to-sqlite"
 		]
 	},
 	"linter": {

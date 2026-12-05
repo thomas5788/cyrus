@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "console",
+      "root": "/home/user/projects/agentek-console",
+      "adapter": "console-wt",
+      "statePath": "/home/user/.config/wt/state.json"
+    },
+    {
+      "id": "sites",
+      "root": "/home/user/projects/homelab",
+      "adapter": "sites",
+      "sites": [
+        {
+          "id": "documentation",
+          "name": "Documentation",
+          "url": "https://example.com"
+        }
+      ]
+    }
+  ]
+}

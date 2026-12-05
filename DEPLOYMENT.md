@@ -10,6 +10,7 @@ Cyrus root
 ├── packages/telegram-tmux-channels   hub, Shepherd delivery, stubs, hooks and tests
 ├── packages/dsh-telegram-native      exact-session DSH transport and team replies
 ├── packages/dsh-telegram-live        DSH terminal panel and binding projection
+├── packages/dsh-resources            DSH resource catalog and guarded stand UI
 └── vendor/github-to-sqlite           pinned Python submodule: importer, API, sync and enrichment
 ```
 
@@ -55,7 +56,7 @@ The optional `test-tmux` profile builds an isolated test adapter with image-loca
 
 ## Host adapters
 
-Install the two DSH bundles from `packages/dsh-telegram-native` and `packages/dsh-telegram-live` through the existing DSH Plugin Manager. Keep existing private subscription files and hub state. Run the hub from `packages/telegram-tmux-channels/src/hub.ts` after dependency installation and receiving-side acceptance. Update installed hooks, MCP launchers and statusline paths together when moving a host to this source.
+Install the three DSH bundles from `packages/dsh-telegram-native`, `packages/dsh-telegram-live` and `packages/dsh-resources` through the existing DSH Plugin Manager. Keep existing private subscription files and hub state. Run the hub from `packages/telegram-tmux-channels/src/hub.ts` after dependency installation and receiving-side acceptance. Update installed hooks, MCP launchers and statusline paths together when moving a host to this source.
 
 The repository also exposes the channel plugin as the `cyrus-integrations` marketplace:
 

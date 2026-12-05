@@ -1,0 +1,3 @@
+- insert:
+    - id: homelab-resources
+      name: '@homelab/dsh-resources'

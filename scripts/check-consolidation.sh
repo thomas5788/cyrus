@@ -11,6 +11,11 @@ pnpm --filter cyrus-edge-worker run typecheck
   cd packages/telegram-tmux-channels
   bun test tests/native-dsh.test.ts tests/dsh-binding-flow.test.ts tests/terminal-control.test.ts tests/state-repo.test.ts tests/shepherd-protocol-store.test.ts
 )
+(
+  cd packages/dsh-resources
+  bun run build
+  bun run test
+)
 PYTHONPATH="$CYRUS_ROOT/vendor/github-to-sqlite${PYTHONPATH:+:$PYTHONPATH}" \
   "${MIRROR_PYTHON:-python3}" -m pytest \
   vendor/github-to-sqlite/tests/test_query_api.py vendor/github-to-sqlite/tests/test_sync_receipts.py -q

@@ -8,6 +8,7 @@
 			"!packages/telegram-tmux-channels",
 			"!packages/dsh-telegram-native",
 			"!packages/dsh-telegram-live",
+			"!packages/dsh-resources",
 			"!vendor/github-to-sqlite"
 		]
 	},

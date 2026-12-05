@@ -1,0 +1,10 @@
+ ☐ Drink
+Tea or coffee?
+❯ 1. Tea
+     Tea
+  2. Coffee
+     Coffee
+  3. Type something.
+────────────────────────────────────────────────────────────────
+  4. Chat about this
+Enter to select · ↑/↓ to navigate · Esc to cancel

@@ -192,6 +192,7 @@ import {
 } from "./RunnerConfigBuilder.js";
 import { RunnerSelectionService } from "./RunnerSelectionService.js";
 import { SharedApplicationServer } from "./SharedApplicationServer.js";
+import { registerStandLifecycle } from "./lifecycle/routes.js";
 import {
 	type SkillSessionContext,
 	SkillsPluginResolver,
@@ -787,6 +788,10 @@ export class EdgeWorker extends EventEmitter {
 
 		// Initialize and register components BEFORE starting server (routes must be registered before listen())
 		await this.initializeComponents();
+		await registerStandLifecycle(
+			this.sharedApplicationServer.getFastifyInstance(),
+			this.cyrusHome,
+		);
 
 		// Refresh GitHub webhook allowlist from /meta API (non-blocking)
 		if (this.webhookIpValidator.isEnabled()) {

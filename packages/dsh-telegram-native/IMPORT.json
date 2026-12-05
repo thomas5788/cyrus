@@ -1,0 +1,25 @@
+{
+  "source": "troman29/homelab",
+  "path": "hosts/homelab/services/dsh/telegram",
+  "commit": "6b4c3d3b14901ad54ae6b59368283ec525708688",
+  "includesWorkingTreeChanges": true,
+  "files": {
+    "README.md": "1dd8dbdf2abe446f1a222494f06ddeec318e0cf07c34cc18e7cdaf665adc1f1f",
+    "bridge.mjs": "b859cb2e6bec39a5c9c53ff8452840a414844e65ef000b378e0018f615ec9555",
+    "bridge.test.mjs": "620d3941eff02f3db50d09bc9ee0e5e6397d3a0edc3b267b54cb1c9fde1e2352",
+    "cordis.patch.yml": "eeb714e9bae5e239150b031f11a11becd196696dd0fba4dc1bd66d1171d3527c",
+    "icon.svg": "f25ec0d4a47d27409e4c02b734a9461da540bfaa88cce7fedbac967f0c8c30da",
+    "index.mjs": "59b4e851324e8a6ec61b202cd2a0d25d9ca2331114dc755809eecc7367e1db5f",
+    "locale/en.json": "757db9d7c429e84d7565c8359974f56e0c6e45986431646e7149384a48eaf589",
+    "locale/ru.json": "6669edafcabbf6cf802800a3bba454fe06b270de8ea1a5caceff4f05a0362662",
+    "package.json": "5500ee4a9c4e7d28defacfbfdcec2083723f4c951a22cb8fa18f828bc6c3e251",
+    "plugin.test.mjs": "3452c28da01ace3ed89f7554fca78af832bd9e09ee309eb10cd6a48ff32d63f8",
+    "runtime.mjs": "c97f528fdbe7785b768afc25d1ea00830155f425839fde317e0d0d2199926778",
+    "runtime.test.mjs": "a55e2992c93c47c9715dc0c1c849d697341e3b6b5b0a3f647ffd51dbf0f04a56",
+    "team-replies.mjs": "43df801af8f445998992a2dd7892a8854998b1a601cc99d8b3f98edf4663e53e",
+    "team-replies.test.mjs": "fa4df016398a96a536c1b5acc0bf8b8b9b03ede3886f2645e85341b8988480a3",
+    "thread-subscription.mjs": "5353eb74f6924adaf268ecfbec6685d1fd15dae719e43c378b48c6a9e04865fd",
+    "thread-subscription.test.mjs": "f46a13cbbf63ef85cec04dc428024e59e0080acb9ed9352a0b82cb5e6d7892b0",
+    "wire.test.ts": "92019082c3d02ab4307b37ed356b19e996b061a051b8d97af09f5686abbd4b77"
+  }
+}

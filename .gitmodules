@@ -1,0 +1,3 @@
+[submodule "vendor/github-to-sqlite"]
+	path = vendor/github-to-sqlite
+	url = https://github.com/troman29/github-to-sqlite.git

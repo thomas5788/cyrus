@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Terminal sessions",
+    "description": "Open hub-managed Claude Code and Codex terminals, see their working folders, and resume saved conversations. Live terminal input and display use tmux."
+  }
+}

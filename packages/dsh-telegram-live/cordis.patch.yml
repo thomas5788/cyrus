@@ -1,0 +1,3 @@
+- insert:
+    - id: homelab-telegram-live
+      name: '@homelab/dsh-telegram-live'

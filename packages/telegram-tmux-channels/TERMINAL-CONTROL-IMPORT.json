@@ -1,0 +1,13 @@
+{
+  "source": "troman29/claude-plugins",
+  "baseline": "74b99523eeafa26ba68f57507fbdbf8237895ff5",
+  "kind": "working-tree patch copied without modifying source checkout",
+  "files": {
+    ".claude-plugin/plugin.json": "3a80c23aa35560b0f65e844c3c00360834a85cc4c75c0b2040a87406bdf27035",
+    "README.md": "c922b5ce974bd78723bfe84cea072b76a56fba5fe928533ac6b329f82cc8b642",
+    "src/hub.ts": "11b13d521886cc1a5725786a2adca5bededfc2cc8ab15be9b854cae2ae2fc982",
+    "src/protocol.ts": "bd63c5b9881ecaddf748c5992688a8876d6e6708e0346cac839838dd20a58dd1",
+    "src/tmux-ops.ts": "ef2459003a1c85ada7be57729963d102ba249ef480431017dfabf7a03bba5218",
+    "tests/terminal-control.test.ts": "dc96d288e2a9bfaea6f5ea041b72cec5de4176b0c6b52290f1f82355e0e6b16f"
+  }
+}

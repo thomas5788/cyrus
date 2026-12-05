@@ -1,0 +1,29 @@
+{
+  "name": "@homelab/dsh-telegram-native",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Opt-in exact-session Telegram transport for DSH Web",
+  "exports": {
+    ".": "./index.mjs",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.mjs",
+    "bridge.mjs",
+    "runtime.mjs",
+    "thread-subscription.mjs",
+    "team-replies.mjs",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md",
+    "IMPORT.json"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

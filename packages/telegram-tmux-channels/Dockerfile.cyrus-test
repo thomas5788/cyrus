@@ -1,0 +1,23 @@
+FROM oven/bun:1.3.14 AS dependencies
+WORKDIR /opt/telegram-tmux-channels
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
+
+FROM ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates git tmux jq python3 procps bash \
+    && rm -rf /var/lib/apt/lists/* \
+    && userdel ubuntu && useradd --create-home --uid 1000 --shell /bin/bash user
+COPY --from=dependencies /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=dependencies --chown=user:user /opt/telegram-tmux-channels /opt/telegram-tmux-channels
+COPY --chown=user:user src /opt/telegram-tmux-channels/src
+COPY --chown=user:user bin /opt/telegram-tmux-channels/bin
+COPY --chown=user:user hooks /opt/telegram-tmux-channels/hooks
+COPY --chown=user:user tests /opt/telegram-tmux-channels/tests
+COPY --chown=user:user tsconfig.json /opt/telegram-tmux-channels/tsconfig.json
+COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/telegram-test-entrypoint
+ENV TELEGRAM_PLUGIN_DIR=/opt/telegram-tmux-channels TELEGRAM_BUN=/usr/local/bin/bun TELEGRAM_HUB_AUTOSPAWN=0
+USER user
+WORKDIR /home/user
+ENTRYPOINT ["/usr/local/bin/telegram-test-entrypoint"]
+CMD ["sleep", "infinity"]

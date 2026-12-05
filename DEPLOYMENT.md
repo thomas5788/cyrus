@@ -57,6 +57,15 @@ The optional `test-tmux` profile builds an isolated test adapter with image-loca
 
 Install the two DSH bundles from `packages/dsh-telegram-native` and `packages/dsh-telegram-live` through the existing DSH Plugin Manager. Keep existing private subscription files and hub state. Run the hub from `packages/telegram-tmux-channels/src/hub.ts` after dependency installation and receiving-side acceptance. Update installed hooks, MCP launchers and statusline paths together when moving a host to this source.
 
+The repository also exposes the channel plugin as the `cyrus-integrations` marketplace:
+
+```sh
+claude plugin marketplace add /path/to/cyrus
+claude plugin install telegram-tmux-channels@cyrus-integrations
+```
+
+Existing running agents keep their loaded plugin code until their normal next launch; do not terminate conversations merely to replace that code.
+
 The lifecycle API is part of the existing edge worker and remains disabled without explicit configuration. Merely installing Compose does not transfer ownership from Console, DSH or Telegram. Unknown operations require reconciliation; never clear a lock merely because a request timed out. Stopping a turn, stopping a process, unbinding, archiving a conversation and deleting a worktree remain separate actions.
 
 ## Operational boundary

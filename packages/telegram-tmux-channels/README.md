@@ -49,8 +49,8 @@ The hub creates and stores the exact
 runtime/profile/session binding and sends it over its private Unix socket. No manual binding
 file or environment variables are required. Reconnection restores the saved routes.
 
-The companion bundle version 1.1.0 lives in the Homelab repository under
-`hosts/homelab/services/dsh/telegram` and targets DSH 0.2.2-rc.5. Both processes run as the
+The companion bundle version 1.1.0 lives in [dsh-telegram-native](../dsh-telegram-native/README.md)
+and targets DSH 0.2.2-rc.5. Both processes run as the
 same Unix user. If no DSH runtime is connected, enable the companion plugin and retry `/bind`.
 `/new` opens the session picker; `/unbind` removes the route but retains the DSH conversation.
 Switching between a CLI binding and DSH requires `/unbind` first. `/allow` retains the normal

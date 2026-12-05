@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test'
 import { EventEmitter } from 'node:events'
-import { NativeDshHub, type DshClaim } from '../../../../../apps/claude-plugins/telegram-tmux-channels/src/native-dsh'
+import { NativeDshHub, type DshClaim } from '../telegram-tmux-channels/src/native-dsh'
 // @ts-ignore Host bundle is intentionally dependency-free JavaScript.
 import { createBridge } from './bridge.mjs'
 

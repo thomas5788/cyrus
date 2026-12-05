@@ -5,6 +5,7 @@ CYRUS_ROOT=$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")
 cd "$CYRUS_ROOT"
 
 node --test packages/dsh-telegram-native/*.test.mjs packages/dsh-telegram-live/*.test.js
+bun test packages/dsh-telegram-native/wire.test.ts
 pnpm --filter cyrus-edge-worker exec vitest run src/lifecycle
 pnpm --filter cyrus-edge-worker run typecheck
 (

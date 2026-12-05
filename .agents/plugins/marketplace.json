@@ -1,0 +1,15 @@
+{
+	"name": "troman29",
+	"interface": { "displayName": "Cyrus integrations" },
+	"plugins": [
+		{
+			"name": "telegram-tmux-channels",
+			"source": {
+				"source": "local",
+				"path": "./packages/telegram-tmux-channels"
+			},
+			"policy": { "installation": "AVAILABLE" },
+			"category": "Productivity"
+		}
+	]
+}

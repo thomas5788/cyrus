@@ -58,11 +58,11 @@ The optional `test-tmux` profile builds an isolated test adapter with image-loca
 
 Install the three DSH bundles from `packages/dsh-telegram-native`, `packages/dsh-telegram-live` and `packages/dsh-resources` through the existing DSH Plugin Manager. Keep existing private subscription files and hub state. Run the hub from `packages/telegram-tmux-channels/src/hub.ts` after dependency installation and receiving-side acceptance. Update installed hooks, MCP launchers and statusline paths together when moving a host to this source.
 
-The repository also exposes the channel plugin as the `cyrus-integrations` marketplace:
+The repository also exposes the channel plugin as the `troman29` marketplace:
 
 ```sh
 claude plugin marketplace add /path/to/cyrus
-claude plugin install telegram-tmux-channels@cyrus-integrations
+claude plugin install telegram-tmux-channels@troman29
 ```
 
 Existing running agents keep their loaded plugin code until their normal next launch; do not terminate conversations merely to replace that code.

@@ -28,7 +28,7 @@ python3 -m pip install -e ./vendor/github-to-sqlite pytest
 pnpm test:consolidation
 ```
 
-The Python project declares its dev dependency group separately. Use an existing Python environment containing pytest and the importer, or install the project and pytest into an installation-owned virtual environment. `MIRROR_PYTHON` selects that interpreter for the root checks; it is not a source dependency on another checkout.
+The Python project declares its dev dependency group separately. Use an existing Python environment containing pytest and the importer, or install the project and pytest into an installation-owned virtual environment. `MIRROR_PYTHON` selects that interpreter for the root checks; it is not a source dependency on another checkout. DSH fixture checks require the installed Linux DSH runtime at `~/.local/share/dsh`; they are integration checks for an existing DSH installation. The isolated hub image does not require that runtime.
 
 ## Compose
 

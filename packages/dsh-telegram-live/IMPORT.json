@@ -1,0 +1,28 @@
+{
+  "source": "troman29/homelab",
+  "path": "hosts/homelab/services/dsh/telegram-live",
+  "commit": "6b4c3d3b14901ad54ae6b59368283ec525708688",
+  "includesWorkingTreeChanges": true,
+  "files": {
+    "README.md": "bfb231e3124dac2e02a98fef212bd415b102e4da2ba5d6446339734f9b2ccd5a",
+    "client.js": "5dd2c30e93364f6fc04b31a082ed08b2b414eb6d5d29b2ef92920aad8c3823ca",
+    "cordis.patch.yml": "bd2c90fe188ebac9056fc0d1ade844ba169e41a77e02e8802197e17e8fab284a",
+    "hub-wake.js": "fc3e8e6a99ad6ee9120499ec055bc828cae1c7254e3cc291767a12e20cd0748f",
+    "hub-wake.test.js": "c8c444275960915377498ef56007887aa41368ef764174eabc9e3cab8a31d0d8",
+    "icon.svg": "7cc4814023940c9c32371851c7b1dfc171767532b90d3b1db0d1a355f1f272c7",
+    "index.js": "d9cfdf4dc8fe863dcc653d28854cf1e195527f37f0e00edf5c82c6734668ef71",
+    "inventory.js": "586d1b7714bdd1ffa85ba6294586251954474897610006c5a7b398de0753916d",
+    "inventory.test.js": "37fe78c0d24bd4869f95ad14deed7b1a50216ccea6a022d20ad28e9da4d3a7fb",
+    "locale/en.json": "b4e49ba549c9c607cead7a52f14d7820e388d259170611ef89fd2bf19efc1830",
+    "locale/ru.json": "a38ab8a5da5bef31a5494b6c2a08d278144ce045a40fc2055367020501fdcc41",
+    "package-lock.json": "bbc45e727e513b158cc9e4f6c2a9924dd48510b8990d2630188eac1eddc9166c",
+    "package.json": "fde64403ea79e589ba72e7d0c878c8d2f4c6b85b7a7aeadc9605461088d82992",
+    "projects.js": "b5d5b5bf7e84dbc173544c6ba99a14b5a05e8140632afa831f92b68ee304348f",
+    "projects.test.js": "aafda750a8d6358f79f295db5cfb481ffc8565164c054291883237f669d61649",
+    "terminal-input.js": "ebfe4d3a08e4ca880cab8befd31b85cf46638ff10dafe54e535675bff8fc1515",
+    "terminal-input.test.js": "67f1e189762f54097ea00e74c7e72cad10f18a7ea74b2ca67c648f8acc32edeb",
+    "control-route.test.js": "6cc56ac122b9d52b3064a1f64d74c92095a73e40074f60ff71cb17a3b7fbc072",
+    "reply-bindings.js": "73f37954dc914e52ed434b392e9d4cd0fc5631edf7bda0d3ddc7ab60fc9e4364",
+    "reply-bindings.test.js": "4f283a439ad2676e716d4e9b810d1eb415c5cff169f361690cf5d5ac4f54f38f"
+  }
+}

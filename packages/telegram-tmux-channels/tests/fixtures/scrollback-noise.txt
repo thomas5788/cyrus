@@ -1,0 +1,14 @@
+● Here are the migration steps:
+  1. First back up the DB
+  2. Then apply the schema
+  3. Finally switch traffic
+Done, what next?
+────────────────────────────────────────────────────────────────
+ ☐ Action
+What's the next step?
+❯ 1. Migrate
+     Migrate
+  2. Roll back
+     Roll back
+  3. Type something.
+Enter to select · ↑/↓ to navigate · Esc to cancel

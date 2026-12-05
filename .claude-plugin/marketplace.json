@@ -1,0 +1,11 @@
+{
+	"name": "cyrus-integrations",
+	"owner": { "name": "troman29" },
+	"plugins": [
+		{
+			"name": "telegram-tmux-channels",
+			"source": "./packages/telegram-tmux-channels",
+			"description": "Telegram sessions for Claude Code and Codex with the existing hub, hooks and session controls."
+		}
+	]
+}

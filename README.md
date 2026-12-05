@@ -1,5 +1,7 @@
 # Cyrus
 
+This fork also contains Telegram/tmux channels, native DSH integration and the pinned Python GitHub mirror. See [Deployment](DEPLOYMENT.md) for package boundaries, root Compose profiles, independent lockfiles and consolidation checks. The product name remains provisional; this import does not rename upstream components.
+
 <div>
   <a href="https://github.com/ceedaragents/cyrus/actions">
     <img src="https://github.com/ceedaragents/cyrus/actions/workflows/ci.yml/badge.svg" alt="CI">

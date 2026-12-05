@@ -1,0 +1,109 @@
+name: cyrus
+
+services:
+  cyrus:
+    image: ${CYRUS_IMAGE:-cyrus:local}
+    build:
+      context: .
+      target: runtime
+    init: true
+    restart: unless-stopped
+    user: "${CYRUS_UID:-1000}:${CYRUS_GID:-1000}"
+    environment:
+      HOME: ${CYRUS_HOST_HOME:?Set the absolute host home path}
+      CYRUS_HOME: ${CYRUS_HOST_HOME}/.cyrus
+      CYRUS_HOST_EXTERNAL: "true"
+      CYRUS_SERVER_PORT: "3456"
+      WEBHOOK_IP_VALIDATION: "false"
+    ports:
+      - "${CYRUS_BIND_ADDRESS:-127.0.0.1}:${CYRUS_PORT:-3456}:3456"
+    volumes:
+      - type: bind
+        source: ${CYRUS_HOST_HOME}/.cyrus
+        target: ${CYRUS_HOST_HOME}/.cyrus
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CYRUS_PROJECTS_ROOT:?Set the absolute host projects path}
+        target: ${CYRUS_PROJECTS_ROOT}
+        bind:
+          create_host_path: false
+    stop_grace_period: 60s
+
+  github-mirror:
+    image: ${MIRROR_IMAGE:-cyrus-github-mirror:local}
+    build:
+      context: vendor/github-to-sqlite
+    init: true
+    restart: unless-stopped
+    user: "${CYRUS_UID:-1000}:${CYRUS_GID:-1000}"
+    command: ["serve", "/mirror/github.db", "--state-path", "/sync-state/last.json", "--token-file", "/run/secrets/mirror-api-token", "--host", "0.0.0.0"]
+    volumes:
+      - type: bind
+        source: ${MIRROR_DATA_DIR:?Set the existing mirror directory}
+        target: /mirror
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MIRROR_SYNC_STATE_DIR:?Set the existing sync state directory}
+        target: /sync-state
+        read_only: true
+        bind:
+          create_host_path: false
+    secrets:
+      - mirror-api-token
+
+  github-sync:
+    profiles: ["sync"]
+    image: ${MIRROR_IMAGE:-cyrus-github-mirror:local}
+    build:
+      context: vendor/github-to-sqlite
+    init: true
+    restart: "no"
+    user: "${CYRUS_UID:-1000}:${CYRUS_GID:-1000}"
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    command: ["sync", "/mirror/github.db", "--config", "/config/coverage.json", "--state-path", "/sync-state/last.json"]
+    volumes:
+      - type: bind
+        source: ${MIRROR_DATA_DIR:?Set the existing mirror directory}
+        target: /mirror
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MIRROR_SYNC_STATE_DIR:?Set the existing sync state directory}
+        target: /sync-state
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MIRROR_SYNC_CONFIG_FILE:-./mirror-coverage.example.json}
+        target: /config/coverage.json
+        read_only: true
+        bind:
+          create_host_path: false
+
+  telegram-tmux-test:
+    profiles: ["test-tmux"]
+    build:
+      context: packages/telegram-tmux-channels
+      dockerfile: Dockerfile.cyrus-test
+    image: cyrus-telegram-tmux:test
+    init: true
+    restart: "no"
+    environment:
+      TELEGRAM_HUB_AUTOSPAWN: "0"
+      TELEGRAM_STATE_DIR: /home/user/.claude/channels/telegram
+    volumes:
+      - type: volume
+        source: telegram-test-home
+        target: /home/user
+    tty: true
+    stdin_open: true
+
+volumes:
+  telegram-test-home:
+
+secrets:
+  mirror-api-token:
+    file: ${MIRROR_API_TOKEN_FILE:?Set the private mirror API credential file}

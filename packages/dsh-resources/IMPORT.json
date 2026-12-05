@@ -1,0 +1,29 @@
+{
+  "source": "troman29/homelab",
+  "path": "hosts/homelab/services/dsh/resources",
+  "commit": "bdcb14c9e6d16e298061dd3db0726e3c7c1004e6",
+  "includesWorkingTreeChanges": true,
+  "files": {
+    "README.md": "3cfa0690a95a9ac4d9a906c14e5ca1d433dee856a834f3cfaba14dd1fee51bfd",
+    "bridge.test.js": "0d121459231cca7da87346d5664c8e02add6a55cd64cffc56cc5a9a55c99ea40",
+    "build.mjs": "299c867d56cd68fd723ec69004b3da3470544e5a7eb12a94f81af0f85b244416",
+    "client.js": "fefdce79c03fb07e5b89cc295129be0cec6fbc2d9a7c4948016e039cc4734378",
+    "cordis.patch.yml": "14dffdeb3e13e6b738db25e89cd32ef0720a92137d1c102d9de37108a8dab298",
+    "hub-client.js": "a4a2730b53fdc0f3597ad0702818554e90f5e57e2bee07b2ec97c02ad4dd7d2d",
+    "icon.svg": "b12de8ecca9f03c5243633fa6cce3f96e301ba6a2e50a8dc5a898773c188d988",
+    "index.js": "a758e1fc732998543961fff79078cd274391ee561c2c4da76426a6be018200bf",
+    "locale/en.json": "41c1cbda749634b07f3586710bc9fc52fb1d6aac712d8bb2155831afde87fc41",
+    "locale/ru.json": "dee1bebf937888f9566a2a5eeb34e753224d7bdb568136c95fb503a542594157",
+    "package.json": "adccebf59c9edc4603f34f126106abf6fe66ac802449e6210e12e5c5bbd64bca",
+    "resources.example.json": "d798acf5e7026dfa07f80c3882c6be808210da8cd8ef9cc0dadefc5fefd54fcb",
+    "ui/catalog.js": "db4261b85e4e6fef1ed4b9f1295c8f65fcb429296442a442a33f8bc7d83aaaee",
+    "ui/index.jsx": "0d39718d84a2bfbfe61c7a9587dddb04ddb2244b127a746e6bccab9b1b491930",
+    "ui/panel.jsx": "b29231233c425c581c5b0f96400091f832ea1bbffcfdb4ef24a4f649e36047dc",
+    "ui/styles.css": "f6c378fe222b1a577cdf93b1c413619756ae107df648cca1e6d2959130c08418",
+    "stand-actions.js": "c66b7f10ddf7ebef7b6974556ee9eead6b2194e9ec02c7513f9f0c80562586a2",
+    "stand-actions.test.js": "d3f585e77c4a006ed5b1c93440e23e43802b55cfd6674ea9e6e36a569492c186",
+    "stand-status.js": "f3a13d371b07d44f0b8e8cfa2264fec3baa5e8dda433d006cbd651b1e493738e",
+    "stand-status.test.js": "3c2e6d7e3d85c52ab3405be53b71d36729af332936605dc8d61a7a1ab4d1ecba",
+    "ui/status.js": "0217fecbb4d33ad445b685e87f0fdd049ff4cf59500d5ac1126b9186a97bd9c1"
+  }
+}

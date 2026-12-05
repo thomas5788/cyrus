@@ -1,0 +1,7 @@
+{
+	"owners": ["example-org"],
+	"repositories": ["example-org/project"],
+	"commitRepositories": ["example-org/project"],
+	"projectOwners": ["example-org"],
+	"enrichment": false
+}

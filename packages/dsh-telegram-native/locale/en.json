@@ -1,0 +1,1 @@
+{"meta":{"title":"Native Telegram bridge","description":"Hub-managed Telegram transport for DSH Web. Connects automatically; /bind dsh selects a new or existing session. The hub stores bindings and restores connections after restart. Text, scoped reply/fork tools and passive status; CLI controls, media and permissions are outside this bridge."}}

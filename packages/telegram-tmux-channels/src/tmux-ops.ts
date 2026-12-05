@@ -1,0 +1,555 @@
+// tmux ops: commands from Telegram → keystrokes into the session's pane. The hub
+// lives outside claude, so /restart runs inline (graceful /exit → wait → relaunch).
+import { mux } from './mux'
+
+export type OpsCommand =
+  | 'compact' | 'clear' | 'esc' | 'enter' | 'restart' | 'restart_all' | 'resume' | 'new' | 'fork' | 'status' | 'doctor'
+  | 'bind' | 'unbind' | 'allow' | 'model' | 'close' | 'screen' | 'tui' | 'delete' | 'skills' | 'reload'
+  | 'stand_up' | 'stand_down' | 'pin' | 'unpin' | 'lang' | 'queue' | 'send' | 'now' | 'backend'
+
+// `/q` — короткий алиас `/queue`: команда набирается на бегу, посреди чужого хода.
+// /last — прежнее имя /tui: команду переименовали, привычку оставили работать.
+// /stop — прерывание хода, как /esc: так его читают все, а гасил он сессию целиком. Закрыть
+// сессию — /close.
+const OPS_ALIASES: Record<string, OpsCommand> = { q: 'queue', last: 'tui', stop: 'esc' }
+
+export function parseOpsCommand(
+  text: string,
+): { cmd: OpsCommand; bot?: string; arg?: string } | undefined {
+  const m =
+    /^\/(compact|clear|esc|enter|restart|restart_all|resume|new|fork|status|doctor|bind|unbind|allow|model|backend|close|stop|screen|tui|last|delete|skills|reload|stand_up|stand_down|pin|unpin|lang|now)(?:@(\w+))?(?:\s+(\S.*?))?\s*$/.exec(
+      text.trim(),
+    ) ??
+    // Отдельным разбором, потому что аргумент `/queue` — текст задачи, и он бывает
+    // многострочным. Остальные команды принимают короткое слово: разреши им перевод строки —
+    // и обычное письмо, начатое с «/new», перестанет быть письмом.
+    /^\/(queue|q|send)(?:@(\w+))?(?:\s+(\S[\s\S]*?))?\s*$/.exec(text.trim())
+  if (!m) {
+    return undefined
+  }
+  return {
+    cmd: OPS_ALIASES[m[1]!] ?? (m[1] as OpsCommand),
+    ...(m[2] ? { bot: m[2] } : {}),
+    ...(m[3] ? { arg: m[3] } : {}),
+  }
+}
+
+// Parse Claude Code's compaction progress out of a pane snapshot. Two live UIs, both in the
+// bottom status area: the spinner line "✻ Compacting conversation… (2s · ↓ 26 tokens)" (2.1.283)
+// and the older bar "▰▱… NN%" on the next line. Percent exists only in the second.
+// Мы принимаем строку, только когда она выглядит как ЖИВОЙ статус — спиннер со скобкой или бар
+// рядом: те же слова попадают в пейн и просто текстом (сессия обсуждает компакцию или показывает
+// этот самый код), и на них пост заводить нельзя. Pure — tested in core.test.ts.
+export function parseCompaction(text: string): { pct?: number; elapsed?: string } | undefined {
+  const lines = text.split('\n').map(l => l.trimEnd()).filter(l => l !== '').slice(-10)
+  const i = lines.findIndex(l => /Compacting conversation/.test(l))
+  if (i === -1) {
+    return undefined
+  }
+  const el = lines[i].match(/\(([^)]+)\)/)
+  const barLine = [lines[i + 1], lines[i + 2]].find(l => l !== undefined && /[▰▱]{5,}\s*\d+%/.test(l))
+  if (barLine) {
+    return { pct: Number(barLine.match(/[▰▱]{5,}\s*(\d+)%/)![1]), ...(el ? { elapsed: el[1] } : {}) }
+  }
+  return el && /^\s*\S?\s*Compacting conversation…/.test(lines[i]) ? { elapsed: el[1] } : undefined
+}
+
+// Claude Code's live "working" status footer: "<spinner> Gerund… (12s · ↓ 3.4k tokens · thinking)"
+// — a word ending in "…" immediately before "(<digit>". Detect it ONLY in the tail: an old
+// spinner scrolled up into history must not read as still-busy, and the idle bars
+// ("⏵⏵ bypass…", "new task? /clear…", "⎿ Done (…)") lack the "…(<digit>" shape. Used to keep
+// "typing…" alive even when two consecutive captures are byte-identical (elapsed hadn't ticked /
+// redraw lag), which a pure screen-diff would miss. Pure — tested in core.test.ts.
+export function paneIsWorking(text: string): boolean {
+  const tail = text.split('\n').filter(l => l.trim() !== '').slice(-8)
+  return tail.some(l => /(?:…|\.\.\.)\s*\(\s*\d/.test(l))
+}
+
+// Ввод, который пришёл посреди хода, Claude Code кладёт в свою очередь и подписывает
+// «ctrl+x ctrl+s to send now»: до конца хода агент его не увидит. Сверяем строку ЦЕЛИКОМ и
+// только в хвосте — те же слова попадают в пейн обычным текстом, когда сессия про них пишет.
+// Pure — tested in core.test.ts.
+const QUEUED_HINT = 'ctrl+x ctrl+s to send now'
+
+export function hasQueuedInput(text: string): boolean {
+  return text.split('\n').map(l => l.trim()).filter(l => l !== '').slice(-15).includes(QUEUED_HINT)
+}
+
+// Context-window usage % from the pane status line: "<pie> NN%  <bar> MM%  ⏱ …". The first
+// percentage (right after the pie glyph ○◔◑◕●) is context occupancy. Scan only the last lines
+// (live status area). Pure — tested in core.test.ts.
+export function parseContextPct(text: string): number | undefined {
+  const lines = text.split('\n').filter(l => l.trim() !== '').slice(-6)
+  for (const l of lines) {
+    const m = l.match(/[○◔◑◕●]\s*(\d+)\s*%/)
+    if (m) {
+      return Number(m[1])
+    }
+  }
+  return undefined
+}
+
+// Error/auth banners Claude Code prints into the pane that no hook exposes, but the user
+// must see (transient API failures, expired login, billing). Anchored at the line start
+// after stripping the ⏺/● TUI bullet, on the last visible lines only — so the words don't
+// false-trigger as scrollback prose (e.g. a session discussing an API error). Extend the
+// list as new banners turn up ("probably something else too" — Roma). Pure — tested in core.test.ts.
+const ERROR_SIGNATURES = [
+  /^API Error\b/i, // "API Error: Connection closed…", "(Request timed out)", 5xx/429/529 overloaded
+  /^Invalid API key/i, // covers "Invalid API key · Please run /login"
+  /^OAuth (token|authentication)\b.*(expired|error|invalid)/i,
+  /^Login expired/i, // "Login expired · Please run /login" — the banner STARTS here, so the /login pattern below never fires on it
+  /^Not logged in\b/i, // "Not logged in · Run /login" — a status line at the bottom of the pane, not a ⏺ banner
+  /^Please run \/login/i, // logged out / auth expired (anchored — else it matches prose mentioning /login)
+  /^Credit balance is too low/i, // billing
+  /^(authentication_error|permission_error|overloaded_error|rate_limit_error)\b/i,
+]
+
+export function parseError(text: string): string | undefined {
+  const lines = text.split('\n').map(l => l.trimEnd()).filter(l => l !== '').slice(-12)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const bare = lines[i].replace(/^[⏺●•*+>│└─⎿╰\s]+/, '')
+    if (ERROR_SIGNATURES.some(re => re.test(bare))) {
+      return bare.slice(0, 300)
+    }
+  }
+  return undefined
+}
+
+// Running-workflow status, scraped from the pane (hooks only expose "workflow-subagent" with
+// no name). Claude Code renders one bottom line: "◯ <name>  <description>… NN/MM agents done ·
+// …". We pull the real workflow name + agent count from it. Scan only the last lines (live
+// status area). Pure — tested in core.test.ts.
+export function parseWorkflow(text: string): { name: string; done: number; total: number } | undefined {
+  const lines = text.split('\n').map(l => l.trimEnd()).filter(l => l !== '').slice(-8)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = lines[i].match(/^\s*\S\s+(\S+).*?(\d+)\/(\d+)\s+agents done\b/)
+    if (m) {
+      return { name: m[1], done: Number(m[2]), total: Number(m[3]) }
+    }
+  }
+  return undefined
+}
+
+// tmux session name for a binding. MUST match what tmux will actually create: tmux rejects
+// '.' and ':' in session names and silently rewrites them to '_' (they are target syntax —
+// `session:window.pane`). Without the same rewrite here, a repo dir like `console--GPT-5.6`
+// yields a name we can never address again: `send-keys -t =…GPT-5.6---123` parses `.6---123`
+// as a pane and dies with "can't find session". Pure — tested in core.test.ts.
+export function tmuxSessionName(dirBase: string, key: string, slug?: string): string {
+  // Со слагом имя читаемое: `console-site-review`. Без него — прежняя схема от ключа биндинга
+  // (id чата и топика): так зовутся сессии, созданные до слагов, и их нельзя переименовать
+  // задним числом — хаб найдёт их по имени только под старым.
+  const base = slug ? `${dirBase}-${slug}` : `${dirBase}--${key.replace(/[^\w.-]/g, '-')}`
+  return base.replace(/[.:\/]/g, '_')
+}
+
+/** Пора ли гасить простаивающий биндинг. Чистая — тесты в core.test.ts.
+ *
+ *  `held` — сессию держат: её запинили или в ней живут кроны/лупы, которые умрут вместе с ней.
+ *  `thresholdMs <= 0` выключает выгрузку совсем. */
+export function isIdleToUnload(opts: {
+  now: number; lastActive: number; thresholdMs: number; held: boolean; working: boolean
+}): boolean {
+  const { now, lastActive, thresholdMs, held, working } = opts
+  return thresholdMs > 0 && !held && !working && now - lastActive >= thresholdMs
+}
+
+export function shellQuote(args: string[]): string {
+  return args
+    .map(a => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`))
+    .join(' ')
+}
+
+const EXTENDED_CONTEXT_ALIASES = new Set(['opus', 'sonnet', 'fable'])
+const EXTENDED_CONTEXT_MODEL_PATTERN = /^claude-(?:opus|sonnet|fable)(?:-|$)/i
+const EXTENDED_CONTEXT_SUFFIX = '[1m]'
+
+function supportsExtendedContext(model: string): boolean {
+  const normalized = model.toLowerCase()
+  return EXTENDED_CONTEXT_ALIASES.has(normalized) || EXTENDED_CONTEXT_MODEL_PATTERN.test(normalized)
+}
+
+function normalizeExtendedContextModel(model: string): string {
+  if (!supportsExtendedContext(model) || model.toLowerCase().endsWith(EXTENDED_CONTEXT_SUFFIX)) {
+    return model
+  }
+  return `${model}${EXTENDED_CONTEXT_SUFFIX}`
+}
+
+export function normalizeClaudeExtendedContextModel(argv: string[]): string[] {
+  const normalized: string[] = []
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!
+    if (arg === '--model') {
+      const model = argv[i + 1]
+      if (model === undefined || model.startsWith('-')) {
+        normalized.push(arg)
+      } else {
+        normalized.push(arg, normalizeExtendedContextModel(model))
+        i++
+      }
+      continue
+    }
+    if (arg.startsWith('--model=')) {
+      const model = arg.slice('--model='.length)
+      normalized.push(`--model=${normalizeExtendedContextModel(model)}`)
+      continue
+    }
+    normalized.push(arg)
+  }
+  return normalized
+}
+
+// `claude -p '<prompt>'` / `--print` is a one-shot headless run: it answers once and exits. Such a
+// process still connects as a session (it can carry channel flags + binding keys), so it must be
+// distinguishable from a real interactive launch — a binding that "learns" it would relaunch the
+// batch prompt on every revive and die immediately, looping. Pure — tested in core.test.ts.
+// Подкоманды и флаги, после которых claude не открывает интерактивную сессию, хотя MCP-стаб
+// при этом стартует (`claude mcp list` поднимает все MCP-серверы, включая наш).
+const NON_INTERACTIVE_SUBCOMMANDS = new Set(['mcp', 'doctor', 'update', 'install', 'plugin', 'plugins', 'config', 'auth', 'setup-token', 'migrate-installer'])
+const NON_INTERACTIVE_FLAGS = new Set(['--version', '-v', '--help', '-h'])
+
+export function isHeadlessArgv(argv: string[]): boolean {
+  if (argv.some(a => a === '-p' || a === '--print' || a.startsWith('--print=') || NON_INTERACTIVE_FLAGS.has(a))) {
+    return true
+  }
+  return argv[1] !== undefined && NON_INTERACTIVE_SUBCOMMANDS.has(argv[1])
+}
+
+export function stripResumeFlags(argv: string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    // --fork-session ставит ТОЛЬКО режим fork. Выученный из живого процесса argv ветки его
+    // содержит — оставь, и каждое следующее пробуждение ветки форкало бы её заново, плодя
+    // сессии и теряя ту, в которой шёл разговор.
+    if (a === '--continue' || a.startsWith('--resume=') || a === '--fork-session') {
+      continue
+    }
+    if (a === '--resume') {
+      if (i + 1 < argv.length && !argv[i + 1].startsWith('-')) {
+        i++
+      }
+      continue
+    }
+    out.push(a)
+  }
+  return out
+}
+
+// Default command for /new,/resume when a session's argv hasn't been learned yet.
+// Configurable via TELEGRAM_LAUNCH_CMD (e.g. without bypassPermissions — not for
+// everyone); channel flags are appended automatically, don't include them.
+export const DEFAULT_CLAUDE_ARGV = (
+  process.env.TELEGRAM_LAUNCH_CMD ?? 'claude --permission-mode bypassPermissions'
+)
+  .trim()
+  .split(/\s+/)
+  .filter(Boolean)
+
+const CHANNEL_FLAGS = new Set(['--channels', '--dangerously-load-development-channels'])
+
+export function stripChannelFlags(argv: string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < argv.length; i++) {
+    if (CHANNEL_FLAGS.has(argv[i])) {
+      while (i + 1 < argv.length && !argv[i + 1].startsWith('-')) {
+        i++
+      }
+      continue
+    }
+    out.push(argv[i])
+  }
+  return out
+}
+
+// Learned argv could carry anything (plugin channel, server: in --channels) —
+// channel flags are always rewritten to canon. IMPORTANT: never pass server:* in
+// --channels (that's the approved allowlist → the channel is silently dropped);
+// the dev flag is its own connection path.
+export function ensureChannelFlags(argv: string[]): string[] {
+  return [...stripChannelFlags(argv), '--dangerously-load-development-channels', 'server:telegram']
+}
+
+export function buildLaunch(saved: string[] | undefined, mode: LaunchMode, sessionId?: string): string[] {
+  const base = ensureChannelFlags(normalizeClaudeExtendedContextModel(stripResumeFlags(saved?.length ? saved : DEFAULT_CLAUDE_ARGV)))
+  // fork = ветка: та же история до точки разветвления, но своя дальнейшая жизнь. --fork-session
+  // без --resume бессмыслен, поэтому без id это обычный старт.
+  if (mode === 'fork') {
+    return sessionId ? [...base, '--resume', sessionId, '--fork-session'] : base
+  }
+  if (mode !== 'resume') {
+    return base
+  }
+  return sessionId ? [...base, '--resume', sessionId] : [...base, '--continue']
+}
+
+export type LaunchMode = 'resume' | 'new' | 'fork'
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+export async function sendKeys(pane: string, ...keys: string[]): Promise<void> {
+  await mux().sendKeys(pane, ...keys)
+}
+
+/** The foreground command is a safety signal, not a process inventory. */
+export async function paneCurrentCommand(pane: string): Promise<string> {
+  return mux().currentCommand(pane)
+}
+
+const TYPE_ENTER_GAP_MS = 500
+const CTRL_C_EXIT_MS = 3000
+const EXIT_POLL_MS = 250
+const SHELLS = new Set(['bash', 'zsh', 'sh', 'fish', 'dash'])
+const TEARDOWN_WAIT_MS = 60_000
+const EXIT_BANNER_RE = /^Resume this session with:|^To continue this session, run:/m
+const EXIT_BANNER_TAIL_LINES = 6
+// Seconds the user gets to answer the exit-confirm via Telegram buttons.
+export const EXIT_CONFIRM_GRACE_S = 10
+// Сколько строк пейна печатать в лог, когда остановка не удалась: хватает, чтобы узнать модалку.
+const STOP_FAIL_TAIL_LINES = 6
+
+// Claude Code 2.1.233 renamed the first choice from "Exit anyway" to
+// "Exit and stop tasks".  Both mean that Enter accepts the safe default and
+// terminates the background shells; recognize the semantic prompt, not one UI
+// revision's wording.
+export function isExitConfirm(text: string): boolean {
+  return text.includes('Exit anyway') || text.includes('Exit and stop tasks')
+}
+
+/** Модалка выхода «You have 1 unsent feedback draft — Enter to review & send · Esc to discard
+ *  and exit». Выход затевает хаб, у терминала никого нет, а отправлять фидбэк без человека
+ *  нельзя — значит единственный допустимый ответ Esc. Без него сессия застывает в модалке:
+ *  сообщения рисуются в пейне, ход не начинается, а хаб честно пишет «доставлено». */
+export function isFeedbackDraftPrompt(text: string): boolean {
+  return text.includes('unsent feedback draft')
+}
+
+export async function typeLine(pane: string, text: string): Promise<void> {
+  await typeText(pane, text)
+  // Claude Code's TUI can eat a rapid-fire Enter as a newline instead of submit
+  // (ccgram learned this) — let the text settle before Enter.
+  await sleep(TYPE_ENTER_GAP_MS)
+  await sendKeys(pane, 'Enter')
+}
+
+/** Type into an already focused inline field without submitting it. */
+export async function typeText(pane: string, text: string): Promise<void> {
+  // tmux limits command size in bytes. Unicode-aware chunks stay below 4 KB
+  // even for emoji, without splitting surrogate pairs or dropping newlines.
+  for (const chunk of text.match(/[\s\S]{1,1000}/gu) ?? []) {
+    await mux().typeLiteral(pane, chunk)
+  }
+}
+
+// Inject a SLASH command literally. Claude Code's "/" autocomplete pops a fuzzy-matched
+// suggestion and Enter selects the HIGHLIGHTED one, not the typed text — so typing "/implement"
+// could actually run a similar-looking skill (seen live: "/oh" ran "/claude-api"; a real prod
+// "/implement" fired "/claude-mem:oh-my-issues"). Escape closes the popup while KEEPING the typed
+// text (verified), so the following Enter submits the literal command. Never do this for plain
+// text — Escape there interrupts a running turn / clears the line.
+export async function typeSlashCommand(pane: string, text: string): Promise<void> {
+  await typeText(pane, text)
+  await sleep(TYPE_ENTER_GAP_MS)
+  await sendKeys(pane, 'Escape') // dismiss the "/" autocomplete popup, keep the text
+  await sleep(150)
+  await sendKeys(pane, 'Enter')
+}
+
+// A picker's numbered options are footer'd "Enter to select · ↑/↓ to navigate" — the
+// digit alone only moves the cursor, same as an arrow key; Enter confirms. Sending
+// just the digit leaves the picker sitting open (observed 2026-07-15: AskUserQuestion
+// re-rendered on every tap — each digit nudged the cursor, producing a new hash the
+// hub treated as a fresh picker — until Claude Code gave up and reported "declined").
+export async function selectOption(pane: string, index: number): Promise<void> {
+  await sendKeys(pane, String(index))
+  await sleep(TYPE_ENTER_GAP_MS)
+  await sendKeys(pane, 'Enter')
+}
+
+// Окно биндинга в мультиплексоре хоста (src/mux): имена прежние — их зовёт весь хаб.
+export async function hasTmuxSession(name: string): Promise<boolean> {
+  return mux().has(name)
+}
+
+// idempotent — used after a worktree delete so a leftover window (bare shell or a
+// still-running claude) doesn't linger with its cwd pointed at a now-deleted directory
+export async function killTmuxSession(name: string): Promise<void> {
+  await mux().kill(name)
+}
+
+// Сессии мультиплексора tmux не допускал двух с одним именем — дубль отбивал сам `new-session`.
+// Окна и workspace такого замка не дают: два одновременных подъёма одного биндинга (ревайв и
+// входящее) создавали бы два окна-тёзки. Замок по имени держит один `ensure` на окно.
+const ensuring = new Map<string, Promise<boolean>>()
+
+export async function ensureTmuxSession(name: string, dir: string): Promise<boolean> {
+  const running = ensuring.get(name)
+  if (running) {
+    await running
+    return false
+  }
+  const attempt = mux().ensure(name, dir).finally(() => ensuring.delete(name))
+  ensuring.set(name, attempt)
+  return attempt
+}
+
+export async function capturePaneAnsi(pane: string): Promise<string> {
+  return mux().capture(pane, { ansi: true })
+}
+
+export async function capturePane(pane: string): Promise<string> {
+  return mux().capture(pane)
+}
+
+// A line that carries no reading value on its own: blank, or made only of box-drawing / rule
+// characters (the input-box borders and separator rules Claude's TUI draws).
+const NOISE_LINE_RE = /^[\s─│╭╮╰╯┼┤├┴┬┌┐└┘═║╔╗╚╝▁▏▕▔█░▒▓▌▐▄▀·—–_]*$/u
+
+// /last: the pane as READABLE TEXT — the recent content the user sees (last diff / message) plus
+// the live bottom (spinner, token %, permission-mode line), with the giant border runs and blank
+// padding stripped. tmux capture is only the visible viewport, so this is "what's on screen now",
+// not scrollback. Pure — tested in core.test.ts.
+export function paneDigest(text: string, maxLines = 24, maxChars = 3500): string {
+  const kept = text
+    .split('\n')
+    .map(l => l.replace(/\s+$/, '')) // trailing spaces add nothing
+    .filter(l => !NOISE_LINE_RE.test(l))
+  let out = kept.slice(-maxLines).join('\n').trim()
+  if (out.length > maxChars) out = '…\n' + out.slice(out.length - maxChars)
+  return out
+}
+
+// claude's startup prompts where the default option is preselected (Enter
+// confirms): new-folder trust and the dev-channel warning. They can appear in
+// sequence (trust first, then dev-warning), so we click both over a ~30s window.
+
+/** Агент уже напечатал свой прощальный баннер («Resume this session with:» у Claude, «To continue
+ *  this session, run: codex resume …» у Codex) — из TUI он вышел. Смотрим только низ пейна. */
+export function leftTui(pane: string): boolean {
+  const tail = pane.split('\n').filter(line => line.trim()).slice(-EXIT_BANNER_TAIL_LINES).join('\n')
+  return EXIT_BANNER_RE.test(tail)
+}
+
+// Агент вышел из TUI (баннер выхода или шелл в пейне), а процесс ещё дорабатывает — хуки конца сессии.
+// 15.09 такой выход шёл дольше 40 с, и выгрузка по простою записала провал при фактически
+// закрытой сессии. Сессия для человека уже закрыта; процесс дорабатывает сам. Ctrl-C в шелл не шлём.
+async function awaitTeardown(pid: number, log: (s: string) => void): Promise<boolean> {
+  if (await exitsWithin(pid, TEARDOWN_WAIT_MS)) {
+    return true
+  }
+  log(`stop: agent left its TUI, teardown still running after ${TEARDOWN_WAIT_MS / 1000}s — leaving it to finish`)
+  return true
+}
+
+async function exitsWithin(pid: number, ms: number): Promise<boolean> {
+  for (let waited = 0; waited < ms; waited += EXIT_POLL_MS) {
+    if (!alive(pid)) {
+      return true
+    }
+    await sleep(EXIT_POLL_MS)
+  }
+  return !alive(pid)
+}
+
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Graceful shutdown: single Ctrl-C first (interrupts a mid-turn agent so /exit
+// lands on an idle prompt instead of the message queue), then /exit, answer the
+// "Exit anyway?" confirm that appears when background shells are alive, wait
+// for the pid to die, escalate to Ctrl-C ×2. Measured: idle exit ~0.6s; busy
+// exit hangs forever on the confirm unless answered — hence the pane polling.
+/** `unattended` — остановку затеял сам хаб, человека у чата нет: на вопрос о фоновых задачах
+ *  отвечаем сразу, без окна на кнопки. Пикер для такого пейна хаб в чат не выносит. */
+export async function stopSession(
+  pane: string,
+  pid: number,
+  log: (s: string) => void,
+  opts: { unattended?: boolean; requireForeground?: () => Promise<boolean>; cancelBackgroundPrompt?: () => void } = {},
+): Promise<boolean> {
+  log(`stop: pane=${pane} pid=${pid}`)
+  if (opts.requireForeground && !(await opts.requireForeground())) {
+    return false
+  }
+  await sendKeys(pane, 'C-c')
+  // Codex exits on Ctrl-C when it is idle — but not always within a fixed pause: on the stand it
+  // took longer than 1.5 s, and `/exit` landed in bash. Wait for the process, and never type into
+  // a pane whose foreground is already a shell: apart from a noisy error, that can race the next
+  // launch in the same tmux pane.
+  if (await exitsWithin(pid, CTRL_C_EXIT_MS)) {
+    return true
+  }
+  if (opts.requireForeground && !(await opts.requireForeground())) {
+    return false
+  }
+  if (!SHELLS.has(await paneCurrentCommand(pane).catch(() => ''))) {
+    // Недописанный текст в поле ввода склеился бы с /exit в один промпт и ушёл агенту задачей.
+    await sendKeys(pane, 'C-u')
+    await typeLine(pane, '/exit')
+  }
+  // Graceful window, 1s granularity. The background-shell confirm ("Exit
+  // anyway / Move to background / Stay") is surfaced to Telegram as buttons by
+  // the hub's picker bridge — give the user EXIT_CONFIRM_GRACE_S to answer it
+  // (and see what's running); unanswered → Enter confirms the preselected
+  // "1. Exit anyway". An unattended stop has nobody to wait for.
+  const graceS = opts.unattended ? 0 : EXIT_CONFIRM_GRACE_S
+  let confirmSeenAt: number | undefined
+  for (let i = 0; i < 30 && alive(pid); i++) {
+    await sleep(1000)
+    if (!alive(pid)) {
+      break
+    }
+    const text = await capturePane(pane).catch(() => '')
+    if (leftTui(text) || SHELLS.has(await paneCurrentCommand(pane).catch(() => ''))) {
+      return opts.requireForeground ? exitsWithin(pid, TEARDOWN_WAIT_MS) : awaitTeardown(pid, log)
+    }
+    if (opts.requireForeground && !(await opts.requireForeground())) {
+      return false
+    }
+    if (isFeedbackDraftPrompt(text)) {
+      log('stop: unsent feedback draft on exit → Esc (discard)')
+      await sendKeys(pane, 'Escape')
+      continue
+    }
+    if (isExitConfirm(text)) {
+      if (opts.cancelBackgroundPrompt) {
+        await sendKeys(pane, 'Escape')
+        opts.cancelBackgroundPrompt()
+        return false
+      }
+      confirmSeenAt ??= i
+      if (i - confirmSeenAt >= graceS) {
+        log(opts.unattended ? 'stop: unattended exit, background tasks → Enter' : 'stop: confirm unanswered → Enter')
+        await sendKeys(pane, 'Enter')
+        confirmSeenAt = undefined // reappearing dialog gets a fresh grace window
+      }
+    }
+  }
+  if (alive(pid) && opts.requireForeground) {
+    return false
+  }
+  if (alive(pid)) {
+    log('stop: still alive → Ctrl-C ×2')
+    await sendKeys(pane, 'C-c')
+    await sleep(1000)
+    await sendKeys(pane, 'C-c')
+    await sleep(6000)
+  }
+  if (alive(pid)) {
+    // Неудачная остановка оставляет пейн посреди сценария выхода: пусть лог сразу покажет, на
+    // чём встало, — иначе «stopped=false» приходится разбирать по живому пейну.
+    const tail = (await capturePane(pane).catch(() => '')).trim().split('\n').slice(-STOP_FAIL_TAIL_LINES).join(' ⏎ ')
+    log(`stop: still alive after exit sequence, pane tail: ${tail}`)
+    return false
+  }
+  return true
+}
+

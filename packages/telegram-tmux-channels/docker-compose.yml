@@ -1,0 +1,33 @@
+# Integration-test harness for the hub — an ISOLATED container (own bot, own home volume) so
+# changes are tested end-to-end BEFORE the live host. Lives WITH the plugin (it tests the plugin,
+# not the homelab host). Run from this dir:
+#   cp docker.env.example docker.env   # fill in TEST bot token + admin id
+#   docker compose build claude-tmux && docker compose up -d claude-tmux
+#   docker compose exec claude-tmux bash # then start tmux + the hub (see docs/testing/)
+services:
+  claude-tmux:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: claude-tmux:dev
+    container_name: claude-tmux
+    hostname: claude-tmux
+    env_file:
+      - ./docker.env
+    # The Docker harness starts one hub explicitly.  Prevent Claude/Codex stubs
+    # from spawning a competing long-polling hub while that process is restarted.
+    environment:
+      TELEGRAM_HUB_AUTOSPAWN: "0"
+    volumes:
+      # isolated, persistent home — Claude auth + hub state survive restarts, separate from host ~/.
+      - claude-home:/home/user
+      # live plugin source (edit on host, test in container); '..' = the claude-plugins marketplace,
+      # so the hub runs from /home/user/claude-plugins/telegram-tmux-channels (see docker-entrypoint.sh)
+      - ..:/home/user/claude-plugins
+    tty: true
+    stdin_open: true
+    # Харнесс поднимают на время прогона, а не держат с хостом: образ 2,35 ГБ.
+    restart: "no"
+
+volumes:
+  claude-home:

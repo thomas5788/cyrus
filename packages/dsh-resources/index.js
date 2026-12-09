@@ -4,13 +4,14 @@ import { join } from 'node:path';
 import { readResourceCatalog } from './hub-client.js';
 import { inspectStandStatuses } from './stand-status.js';
 import { createStandActions } from './stand-actions.js';
+import { readProjectRoots, scopeResources } from './scope.js';
 
 const API_PATH = '/api/homelab/resources';
 const NO_CACHE = { 'Cache-Control': 'no-store' };
 
 const standActions = createStandActions();
 
-export const inject = ['connection', 'tools'];
+export const inject = ['connection', 'tools', 'sessions', 'workingDirectory'];
 
 export function apply(ctx) {
   const socketPath = join(homedir(), '.claude/channels/telegram/hub.sock');
@@ -19,7 +20,7 @@ export function apply(ctx) {
       path: API_PATH,
       methods: ['GET'],
       requestBody: 'buffered',
-      fetch: () => resourceResponse({ socketPath, logger: ctx.logger }),
+      fetch: request => resourceResponse({ socketPath, logger: ctx.logger, cwd: sessionDirectory(ctx, request) }),
     }),
   );
   ctx.effect(() => ctx.connection.fetch.register({
@@ -58,9 +59,16 @@ export async function runStandAction(input, socketPath) {
   return standActions.run(input, await readResourceCatalog(socketPath));
 }
 
-export async function resourceResponse({ socketPath, logger }) {
+/** Рабочая папка чата из `?session=`; undefined — запрос без чата или чат не загружен. */
+function sessionDirectory(ctx, request) {
+  const sessionId = new URL(request.url, 'http://dsh.invalid').searchParams.get('session');
+  const session = sessionId ? ctx.sessions.get(sessionId) : undefined;
+  return session ? ctx.workingDirectory.get(session) : undefined;
+}
+
+export async function resourceResponse({ socketPath, logger, cwd }) {
   try {
-    const catalog = await readResourceCatalog(socketPath);
+    const catalog = await scopedCatalog(await readResourceCatalog(socketPath), cwd);
     const inspected = await inspectStandStatuses(catalog);
     const resources = await Promise.all(inspected.resources.map(async resource => ({ ...resource, controls: await standActions.describe(resource) })));
     return Response.json({ ...inspected, resources }, { headers: NO_CACHE });
@@ -68,4 +76,11 @@ export async function resourceResponse({ socketPath, logger }) {
     logger.error(error);
     return Response.json({ error: 'resource-service-unavailable' }, { status: 503, headers: NO_CACHE });
   }
+}
+
+async function scopedCatalog(catalog, cwd) {
+  if (cwd === undefined) {
+    return { ...catalog, scope: 'all' };
+  }
+  return { ...catalog, ...scopeResources(catalog.resources, cwd, await readProjectRoots()) };
 }

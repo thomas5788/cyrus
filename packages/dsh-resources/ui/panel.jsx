@@ -9,7 +9,7 @@ export function ResourcePanel({ locale, sidebarRight, sessionId }) {
     () => locale.getSnapshot(),
   );
   const translate = locale.bind('workspaceResources');
-  const { state, refresh } = useCatalog();
+  const { state, refresh } = useCatalog(sessionId);
   const [operationBusy, setOperationBusy] = useState(false);
 
   function open(url) {
@@ -32,7 +32,7 @@ export function ResourcePanel({ locale, sidebarRight, sessionId }) {
 function ResourceList({ catalog, translate, open, sessionId, refresh, operationBusy, setOperationBusy }) {
   return (
     <>
-      {catalog.resources.length === 0 && <p>{translate('empty')}</p>}
+      {catalog.resources.length === 0 && <p>{translate(emptyMessage(catalog.scope))}</p>}
       {catalog.warnings.length > 0 && <p role="status">{translate('warnings')}</p>}
       {groupResources(catalog.resources).map(group => (
         <section className="aw-resource-group" key={group.id} aria-label={group.id}>
@@ -136,4 +136,14 @@ function ResourceRow({ resource, translate, open, sessionId, refresh, operationB
       })}
     </li>
   );
+}
+
+function emptyMessage(scope) {
+  if (scope === 'chat') {
+    return 'noChatStand';
+  }
+  if (scope === 'project' || scope === 'none') {
+    return 'noProjectStands';
+  }
+  return 'empty';
 }

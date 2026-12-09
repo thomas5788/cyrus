@@ -48,6 +48,8 @@
     "action-dirty-worktree": "Local changes or untracked files exist. Deletion canceled.",
     "action-unpushed-commits": "Unpushed commits exist. Deletion canceled.",
     "action-operation-failed": "Operation did not complete. Refresh before retrying; some steps may have completed.",
-    "deleteUnsupported": "The standard wt command cannot safely delete this workspace location. Contact its owner."
+    "deleteUnsupported": "The standard wt command cannot safely delete this workspace location. Contact its owner.",
+    "noChatStand": "This chat has no stand. Ask the agent to bring one up.",
+    "noProjectStands": "This chat's project has no stands."
   }
 }

@@ -95,7 +95,9 @@ var en_default = {
     "action-dirty-worktree": "Local changes or untracked files exist. Deletion canceled.",
     "action-unpushed-commits": "Unpushed commits exist. Deletion canceled.",
     "action-operation-failed": "Operation did not complete. Refresh before retrying; some steps may have completed.",
-    deleteUnsupported: "The standard wt command cannot safely delete this workspace location. Contact its owner."
+    deleteUnsupported: "The standard wt command cannot safely delete this workspace location. Contact its owner.",
+    noChatStand: "This chat has no stand. Ask the agent to bring one up.",
+    noProjectStands: "This chat's project has no stands."
   }
 };
 // locale/ru.json
@@ -149,7 +151,9 @@ var ru_default = {
     "action-dirty-worktree": "Есть локальные изменения или неотслеживаемые файлы. Удаление отменено.",
     "action-unpushed-commits": "Есть незапушенные коммиты. Удаление отменено.",
     "action-operation-failed": "Операция не завершилась. Обнови статус перед повтором; часть шагов могла выполниться.",
-    deleteUnsupported: "Штатный wt не поддерживает безопасное удаление этого расположения. Используй владельца окружения."
+    deleteUnsupported: "Штатный wt не поддерживает безопасное удаление этого расположения. Используй владельца окружения.",
+    noChatStand: "У этого чата нет стенда. Попроси агента: «подними стенд».",
+    noProjectStands: "У проекта этого чата нет стендов."
   }
 };
 
@@ -160,7 +164,7 @@ var import_react2 = require("react");
 var import_react = require("react");
 var API = "/api/homelab/resources";
 var REQUEST_TIMEOUT_MS = 1e4;
-function useCatalog() {
+function useCatalog(sessionId) {
   const [state, setState] = import_react.useState({ kind: "loading" });
   const [revision, setRevision] = import_react.useState(0);
   import_react.useEffect(() => {
@@ -168,7 +172,7 @@ function useCatalog() {
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     let active = true;
     setState({ kind: "loading" });
-    readCatalog(controller.signal).then((catalog) => {
+    readCatalog(sessionId, controller.signal).then((catalog) => {
       if (active) {
         setState({ kind: "loaded", catalog });
       }
@@ -182,11 +186,12 @@ function useCatalog() {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [revision]);
+  }, [revision, sessionId]);
   return { state, refresh: () => setRevision((current) => current + 1) };
 }
-async function readCatalog(signal) {
-  const response = await fetch(API, { signal });
+async function readCatalog(sessionId, signal) {
+  const url = sessionId ? `${API}?session=${encodeURIComponent(sessionId)}` : API;
+  const response = await fetch(url, { signal });
   if (!response.ok) {
     throw new Error("Resource request failed");
   }
@@ -213,7 +218,7 @@ var jsx_runtime = require("react/jsx-runtime");
 function ResourcePanel({ locale, sidebarRight, sessionId }) {
   import_react2.useSyncExternalStore((listener) => locale.subscribe(listener), () => locale.getSnapshot());
   const translate = locale.bind("workspaceResources");
-  const { state, refresh } = useCatalog();
+  const { state, refresh } = useCatalog(sessionId);
   const [operationBusy, setOperationBusy] = import_react2.useState(false);
   function open(url) {
     sidebarRight.openTab("browser", { params: { url } });
@@ -258,7 +263,7 @@ function ResourceList({ catalog, translate, open, sessionId, refresh, operationB
   return /* @__PURE__ */ jsx_runtime.jsxs(jsx_runtime.Fragment, {
     children: [
       catalog.resources.length === 0 && /* @__PURE__ */ jsx_runtime.jsx("p", {
-        children: translate("empty")
+        children: translate(emptyMessage(catalog.scope))
       }),
       catalog.warnings.length > 0 && /* @__PURE__ */ jsx_runtime.jsx("p", {
         role: "status",
@@ -458,6 +463,15 @@ function ResourceRow({ resource, translate, open, sessionId, refresh, operationB
       })
     ]
   });
+}
+function emptyMessage(scope) {
+  if (scope === "chat") {
+    return "noChatStand";
+  }
+  if (scope === "project" || scope === "none") {
+    return "noProjectStands";
+  }
+  return "empty";
 }
 
 // ui/styles.css

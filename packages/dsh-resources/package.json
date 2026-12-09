@@ -1,14 +1,44 @@
 {
   "name": "@homelab/dsh-resources",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Sites and application catalog with guarded Console stand controls.",
-  "exports": { ".": "./index.js", "./client": "./client.js", "./locale/*.json": "./locale/*.json", "./icon": "./icon.svg" },
-  "files": ["index.js", "client.js", "hub-client.js", "stand-status.js", "stand-actions.js", "locale", "icon.svg", "cordis.patch.yml", "README.md", "IMPORT.json"],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "hub-client.js",
+    "stand-status.js",
+    "stand-actions.js",
+    "scope.js",
+    "locale",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "IMPORT.json"
+  ],
   "scripts": {
     "build": "bun build.mjs",
-    "test": "bun test bridge.test.js stand-status.test.js stand-actions.test.js"
+    "test": "bun test bridge.test.js stand-status.test.js stand-actions.test.js scope.test.js"
   },
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" }, "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-client-locale", "@deepseek-ai/dsh-client-ui-sidebar", "@deepseek-ai/dsh-client-ui-sidebar-right", "@deepseek-ai/dsh-client-ui-sidebar-browser"] } }
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-sidebar-browser"
+      ]
+    }
+  }
 }

@@ -1,125 +1,32 @@
-# Cyrus Packages
+# Packages
 
-This directory contains the core packages that make up the Cyrus monorepo. Each package has a specific scope of concerns and well-defined responsibilities.
+**Each package owns one boundary of Ricochet.** The `cyrus-*` packages form the engine's pnpm workspace and keep their upstream names; the hub and DSH adapters keep their own toolchains and lockfiles.
 
-## Package Overview
+## Engine core
 
-### @cyrus/core
-**Scope**: Core domain models and business logic entities
+| Package | Role |
+|---|---|
+| `core` (`cyrus-core`) | Shared types, config schemas, session model and persistence, internal message bus types. |
+| `edge-worker` (`cyrus-edge-worker`) | Webhook handling, repository routing, worktrees, prompt assembly, PR event fan-out (`src/shepherd`) and the lifecycle API (`src/lifecycle`). |
+| `config-updater` (`cyrus-config-updater`) | Applies configuration updates pushed by the hosted Cyrus service. |
+| `cloudflare-tunnel-client` | Exposes a local engine to the hosted service through a Cloudflare tunnel. |
+| `mcp-tools` (`cyrus-mcp-tools`) | Runner-neutral MCP tool servers available to sessions. |
 
-**Responsibilities**:
-- Define core business entities (Session, Issue, Workspace, Comment)
-- Manage session lifecycle and state
-- Provide shared TypeScript types and interfaces
-- Handle session persistence and retrieval
+## Event transports
 
-**Key Exports**:
-- `Session` - Represents a Claude coding session
-- `SessionManager` - Manages multiple active sessions
-- `Issue` - Linear issue model
-- `Workspace` - Working directory model
-- `Comment` - Issue comment model
+`github-event-transport`, `gitlab-event-transport`, `linear-event-transport`, `slack-event-transport`, `plane-event-transport` and `zulip-event-transport` receive and verify webhooks from their platform and hand events to the edge worker. The GitHub transport also mints GitHub App installation tokens.
 
-### @cyrus/claude-parser
-**Scope**: Parse and interpret Claude's stdout/stderr output
+## Runners
 
-**Responsibilities**:
-- Parse Claude's JSON-formatted stdout messages
-- Handle streaming JSON parsing (incomplete messages)
-- Emit typed events for different message types
-- Extract content from assistant responses
-- Parse tool use events and errors
+`claude-runner`, `codex-runner`, `cursor-runner`, `gemini-runner` and `opencode-runner` wrap one agent CLI each and map its stream into shared runner messages. `simple-agent-runner` answers enumerated questions such as classification.
 
-**Key Exports**:
-- `StdoutParser` - Main parser class
-- `StreamProcessor` - Handles streaming data
-- `ClaudeEvent` - TypeScript types for all Claude events
-- Message type definitions
+## Session hub and adapters
 
-### @cyrus/claude-runner
-**Scope**: Manage Claude CLI process lifecycle
+| Package | Role |
+|---|---|
+| `telegram-tmux-channels` | Telegram poller, topic bindings, tmux control, PR event delivery to owning sessions, Claude Code and Codex plugin. Bun. |
+| `dsh-telegram-native` | Exact-session Telegram transport and team reply subscription for DSH. |
+| `dsh-telegram-live` | DSH terminal sessions panel. |
+| `dsh-resources` | DSH sites and stands catalog with guarded stand actions. |
 
-**Responsibilities**:
-- Spawn and manage Claude CLI processes
-- Handle process arguments and environment setup
-- Send prompts and input to Claude
-- Kill/restart processes as needed
-- Configure allowed tools and working directory
-- Handle --continue flag for session continuation
-
-**Key Exports**:
-- `ClaudeRunner` - Main process manager
-- `getAllTools()` - List available Claude tools
-- Process configuration types
-
-### @cyrus/ndjson-client
-**Scope**: NDJSON streaming communication with edge proxy
-
-**Responsibilities**:
-- Establish persistent HTTP connections for NDJSON streaming
-- Handle authentication with OAuth tokens
-- Parse incoming NDJSON events (webhooks, heartbeats)
-- Send status updates back to proxy
-- Manage reconnection and error handling
-- Emit events for webhook data
-
-**Key Exports**:
-- `NdjsonClient` - Main client class
-- `WebhookEvent` - Webhook event types
-- `StatusUpdate` - Status update types
-- Configuration interfaces
-
-### @cyrus/edge-worker
-**Scope**: Orchestrate Linear webhooks, Claude processing, and API responses
-
-**Responsibilities**:
-- Connect to edge proxy via NDJSON streaming
-- Process Linear webhook events (issue assignment, comments)
-- Manage Claude sessions for each issue
-- Post responses back to Linear via API
-- Handle multiple repository/workspace configurations
-- Coordinate between all other packages
-
-**Key Exports**:
-- `EdgeWorker` - Main orchestrator class
-- `RepositoryConfig` - Repository configuration
-- `EdgeWorkerConfig` - Full configuration interface
-- Event types and handlers
-
-## Package Dependencies
-
-```
-@cyrus/edge-worker
-  ├── @cyrus/core (Session, SessionManager)
-  ├── @cyrus/claude-parser (ClaudeEvent types)
-  ├── @cyrus/claude-runner (ClaudeRunner)
-  ├── @cyrus/ndjson-client (NdjsonClient)
-  └── @linear/sdk (Linear API)
-
-@cyrus/claude-runner
-  └── @cyrus/claude-parser (for event types)
-
-@cyrus/ndjson-client
-  └── (no internal dependencies)
-
-@cyrus/claude-parser
-  └── (no internal dependencies)
-
-@cyrus/core
-  └── (no internal dependencies)
-```
-
-## Design Principles
-
-1. **Single Responsibility**: Each package has one clear purpose
-2. **Minimal Dependencies**: Packages depend only on what they need
-3. **Type Safety**: All packages export TypeScript types
-4. **Event-Driven**: Packages communicate via events where appropriate
-5. **Testable**: Each package can be tested in isolation
-6. **Reusable**: Packages can be used independently in different contexts
-
-## Usage in Apps
-
-- **CLI App**: Uses all packages to provide a command-line interface
-- **Electron App**: Uses edge-worker package for the main functionality
-- **Future Apps**: Can pick and choose packages based on needs
+The GitHub mirror lives outside `packages/`, as the `vendor/github-to-sqlite` submodule.

@@ -4,15 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Cyrus (Linear Claude Agent) is a monorepo JavaScript/TypeScript application that integrates Linear's issue tracking with Anthropic's Claude Code to automate software development tasks. The project is transitioning to an edge-proxy architecture that separates OAuth/webhook handling (proxy) from Claude processing (edge workers).
+Ricochet routes work between GitHub, chat and agent sessions. The repository contains four parts with separate toolchains; [README](README.md) shows how they connect and [DEPLOYMENT](DEPLOYMENT.md) owns build, lockfile and cutover rules.
 
-**Key capabilities:**
-- Monitors Linear issues assigned to a specific user
-- Creates isolated Git worktrees for each issue
-- Runs Claude Code sessions to process issues
-- Posts responses back to Linear as comments
-- Maintains conversation continuity using the `--continue` flag
-- Supports edge worker mode for distributed processing
+- **Cyrus engine** — `apps/cli`, `apps/f1` and the `cyrus-*` packages: pnpm workspace, TypeScript, Vitest. Most of this file covers it.
+- **Session hub** — `packages/telegram-tmux-channels`: Bun with its own lockfile; read its README before changing it. Bump `version` in its `.claude-plugin/plugin.json` on every behavior change: marketplace installs update by version.
+- **DSH adapters** — `packages/dsh-*`: excluded from the pnpm workspace, own lockfiles, Node and Bun tests.
+- **GitHub mirror** — `vendor/github-to-sqlite`: Python submodule; change it upstream and bump the pin.
+
+`pnpm test:consolidation` runs the cross-component checks. Keep upstream names (`cyrus-*` packages, the `cyrus` CLI, `~/.cyrus`) so upstream Cyrus changes merge cleanly.
+
+PR events cross the engine and the hub: the engine half lives in `packages/edge-worker/src/shepherd`, the hub half in `packages/telegram-tmux-channels/src/shepherd`, and both follow one wire contract in `packages/telegram-tmux-channels/docs/shepherd.md`. Change both halves together.
 
 
 ## How Cyrus Works
@@ -231,23 +232,22 @@ Simply replace `github.com` with `uuithub.com` in any GitHub URL.
 
 ## Architecture Overview
 
-The codebase follows a pnpm monorepo structure:
+The engine is a pnpm monorepo; [packages/README.md](packages/README.md) lists every package and its role.
 
 ```
-cyrus/
+ricochet/
 ├── apps/
-│   ├── cli/          # Main CLI application
-│   ├── electron/     # Future Electron GUI (in development)
-│   └── proxy/        # Edge proxy server for OAuth/webhooks
-└── packages/
-    ├── core/         # Shared types and session management
-    ├── claude-parser/# Claude stdout parsing with jq
-    ├── claude-runner/# Claude CLI execution wrapper
-    ├── edge-worker/  # Edge worker client implementation
-    └── ndjson-client/# NDJSON streaming client
+│   ├── cli/                      # cyrus CLI: config, auth, worker service
+│   └── f1/                       # F1 end-to-end test framework
+├── packages/
+│   ├── core/                     # shared types, config schemas, sessions, message bus
+│   ├── edge-worker/              # webhook handling, routing, prompts, PR events, lifecycle API
+│   ├── *-runner/                 # agent CLI adapters (Claude, Codex, Cursor, Gemini, OpenCode)
+│   ├── *-event-transport/        # webhook receivers (GitHub, GitLab, Linear, Slack, Plane, Zulip)
+│   ├── telegram-tmux-channels/   # session hub (Bun)
+│   └── dsh-*/                    # DSH adapters
+└── vendor/github-to-sqlite/      # GitHub mirror (Python submodule)
 ```
-
-For a detailed visual representation of how these components interact and map Claude Code sessions to Linear comment threads, see @architecture.md.
 
 ## Testing Best Practices
 
@@ -354,30 +354,6 @@ pnpm install -g .            # Install local version globally
 pnpm link -g .               # Link local development version
 ```
 
-#### Electron App (`apps/electron/`)
-```bash
-# Development mode
-pnpm dev
-
-# Build for production
-pnpm build:all
-
-# Run electron in dev mode
-pnpm electron:dev
-```
-
-#### Proxy App (`apps/proxy/`)
-```bash
-# Start proxy server
-pnpm start
-
-# Development mode with auto-restart
-pnpm dev
-
-# Run tests
-pnpm test
-```
-
 ### Package Commands (all packages follow same pattern)
 ```bash
 # Build the package
@@ -404,11 +380,10 @@ The agent automatically moves issues to the "started" state when assigned. Linea
 
 ## Important Development Notes
 
-1. **Edge-Proxy Architecture**: The project is transitioning to separate OAuth/webhook handling from Claude processing.
+1. **Webhook Ingress**: The engine receives webhooks either directly (signature verification) or forwarded by the hosted Cyrus proxy; `EdgeWorker` selects the mode per platform.
 
 2. **Dependencies**: 
-   - The claude-parser package requires `jq` to be installed on the system
-   - Uses pnpm as package manager (v10.11.0)
+   - The engine uses pnpm (version pinned in the root `package.json` `packageManager` field)
    - TypeScript for all new packages
 
 3. **Git Worktrees**: When processing issues, the agent creates separate git worktrees. If a `cyrus-setup.sh` script exists in the repository root, it's executed in new worktrees for project-specific initialization. Symmetrically, if a `cyrus-teardown.sh` script exists in the repository root, it's executed in the worktree directory immediately before the worktree is removed when the issue reaches a terminal state (completed / canceled / deleted).
@@ -531,13 +506,14 @@ When working on this codebase, follow these practices:
 
 ## Key Code Paths
 
-- **Linear Integration**: `apps/cli/services/LinearIssueService.mjs`
+- **Linear Integration**: `packages/linear-event-transport/src/LinearIssueTrackerService.ts`
 - **Claude Execution**: `packages/claude-runner/src/ClaudeRunner.ts`
-- **Session Management**: `packages/core/src/session/`
+- **Session Model and Persistence**: `packages/core/src/CyrusAgentSession.ts`, `packages/core/src/PersistenceManager.ts`
+- **Internal Message Bus Types**: `packages/core/src/messages/types.ts`
+- **PR Events**: `packages/edge-worker/src/shepherd/EventRouter.ts` (engine), `packages/telegram-tmux-channels/src/shepherd/router.ts` (hub)
 - **Edge Worker**: `packages/edge-worker/src/EdgeWorker.ts`
 - **GitHub Token Resolution**: `EdgeWorker.resolveGitHubToken()` — three-tier fallback: proxy-forwarded installation token → self-minted GitHub App token (via `GitHubAppTokenProvider`) → `GITHUB_TOKEN` PAT. Self-hosted users with a GitHub App use the middle tier; cloud/proxy users get tokens forwarded; legacy users fall back to a PAT.
 - **GitHub App Token Minting**: `packages/github-event-transport/src/GitHubAppTokenProvider.ts` — signs JWTs with the App's private key and exchanges them for short-lived installation tokens. Caches tokens and refreshes 5 minutes before expiry.
-- **OAuth Flow**: `apps/proxy/src/services/OAuthService.mjs`
 
 ## Testing MCP Linear Integration
 

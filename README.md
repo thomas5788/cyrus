@@ -1,92 +1,54 @@
-# Cyrus
+# Ricochet
 
-This fork also contains Telegram/tmux channels, native DSH integration and the pinned Python GitHub mirror. See [Deployment](DEPLOYMENT.md) for package boundaries, root Compose profiles, independent lockfiles and consolidation checks. The product name remains provisional; this import does not rename upstream components.
+**Ricochet routes work between GitHub, chat and agent sessions: a request reaches the session that owns it, and the result goes back where the request came from.** It joins an issue-driven agent engine, a Telegram/tmux session hub, DSH adapters and a local GitHub mirror in one repository.
 
-<div>
-  <a href="https://github.com/ceedaragents/cyrus/actions">
-    <img src="https://github.com/ceedaragents/cyrus/actions/workflows/ci.yml/badge.svg" alt="CI">
-  </a>
-
-</div>
-
-[![Discord](https://img.shields.io/discord/1443747721910685792?label=Discord&logo=discord&logoColor=white)](https://discord.gg/prrtADHYTt)
-
-Your (Claude Code|Codex|Cursor|Gemini|Opencode) powered (Linear|GitHub|GitLab|Slack) agent. Cyrus monitors (Linear|GitHub|GitLab|Slack) issues assigned to it, creates isolated Git worktrees for each issue, runs (Claude Code|Codex|Cursor|Gemini|Opencode) sessions to process them, and streams detailed agent activity updates back to (Linear|GitHub), along with rich interactions like dropdown selects and approvals.
-
-**Note:** Cyrus is a BYOK platform (bring your keys / subscriptions) for tokens.
-
----
-
-## Getting Started
-
-### End-to-End Self-Hosted (Community)
-
-Zero cost option — host everything yourself with your own Linear OAuth app, GitHub App, and Slack App. An AI-guided setup skill handles the entire onboarding: installing dependencies, configuring auth, creating integration apps, and connecting repositories — so you don't have to follow a manual guide.
-
-```bash
-npx skills add ceedaragents/cyrus -g
+```mermaid
+flowchart LR
+    GitHub["GitHub<br/>issues · PRs · CI · reviews"] <--> Engine
+    Trackers["Linear · Slack · GitLab · Plane · Zulip"] <--> Engine
+    Telegram["Telegram topics and DMs"] <--> Hub
+    Engine["Cyrus engine<br/>webhooks · routing · worktrees · runners"] -- "PR events" --> Hub
+    Hub["Session hub<br/>bindings · queue · delivery"] <--> Sessions["Agent sessions<br/>Claude Code · Codex · DSH via tmux or native transport"]
+    Engine <--> Runners["Runner sessions<br/>Claude · Codex · Cursor · Gemini · OpenCode"]
+    GitHub --> Mirror["GitHub mirror<br/>sync → SQLite → read API"]
 ```
 
-Then in any AI coding agent (Claude Code, Codex, Cursor, etc.):
+## Components
 
+| Path | Role |
+|---|---|
+| `apps/cli`, `packages/*` (`cyrus-*`) | **Cyrus engine.** Receives tracker and GitHub webhooks, selects a repository, creates a worktree, runs an agent CLI and posts activity back. |
+| `packages/telegram-tmux-channels` | **Session hub.** One Telegram poller binds topics and DMs to Claude Code, Codex or DSH sessions, delivers messages and controls tmux. Also ships as the `telegram-tmux-channels` plugin. |
+| `packages/dsh-telegram-native`, `packages/dsh-telegram-live`, `packages/dsh-resources` | **DSH adapters.** Exact-session transport, the terminal sessions panel and the sites and stands catalog. |
+| `vendor/github-to-sqlite` | **GitHub mirror** (submodule). Imports GitHub data into SQLite, runs configured sync and serves a read-only query API. |
+
+## How requests travel
+
+**Into a session.** Tracker and GitHub webhooks enter the Cyrus engine, which starts or continues a runner session in the issue's worktree. Telegram messages enter the hub, which delivers them to the bound session; `/queue` holds a message until the current turn ends. PR events — CI results, reviews, comments, merges — enter the engine, which normalizes them and sends them to every hub; the hub that owns the PR's session delivers the event between turns.
+
+**Back out.** Runner sessions post activity and replies to the tracker or PR they came from. Hub sessions answer through the `reply` tool into the same Telegram topic. The mirror never routes messages: it gives sessions and services fresh read-only context.
+
+## Current boundaries
+
+PR event handling is split: the engine filters and fans out events (`packages/edge-worker/src/shepherd`), while the hub owns PR-to-session ownership, durable inbox and delivery (`packages/telegram-tmux-channels/src/shepherd`). Its settings still use the `SHEPHERD_*` names described in [PR events](docs/PR_SHEPHERD.md). While it is enabled, the engine does not start its own GitHub sessions.
+
+The engine's internal message bus defines the shared message shape but does not yet drive sessions, and its session registry lives in memory. The core service runs on the host; the root Compose deployment is built and tested but not cut over. See [Deployment](DEPLOYMENT.md) for package boundaries, lockfiles, Compose profiles and the operational cutover rules.
+
+## Getting started
+
+```sh
+git submodule update --init vendor/github-to-sqlite
+pnpm install --frozen-lockfile
+pnpm build
+pnpm test:consolidation
 ```
-/cyrus-setup
-```
 
-Or follow the **[manual setup guide](./docs/SELF_HOSTING.md)** if you prefer.
+Engine setup — GitHub App, Linear, Slack and runners — follows the engine guides in [`docs/`](docs/), starting with [Self-hosting](docs/SELF_HOSTING.md) and the [configuration reference](docs/CONFIG_FILE.md). Hub setup and commands live in the [hub README](packages/telegram-tmux-channels/README.md).
 
----
+## Upstream
 
-### Pro & Team Plans
-
-Configure Cyrus through the dashboard at [app.atcyrus.com](https://app.atcyrus.com).
-
-#### For paid self-hosted deployments
-
-It is called 'self-hosted' because it uses a machine you control as the agent runtime. Networking layer and integrations are provided by the Cyrus cloud provider.
-
-```bash
-# Install Cyrus
-npm install -g cyrus-ai
-
-# Authenticate with your token (provided during onboarding)
-cyrus auth <your-token>
-```
-
-For Cyrus to create pull requests or merge requests, configure Git and your hosting CLI. See **[Git & GitHub Setup](./docs/GIT_GITHUB.md)** or **[Git & GitLab Setup](./docs/GIT_GITLAB.md)**.
-
-Keep Cyrus running as a persistent process:
-
-- **tmux**: `tmux new -s cyrus` then run `cyrus` (Ctrl+B, D to detach)
-- **pm2**: `pm2 start cyrus --name cyrus`
-- **systemd**: See [Running as a Service](./docs/SELF_HOSTING.md#running-as-a-service)
-
-#### For cloud-hosted deployments
-
-No installation required. Everything is managed through [app.atcyrus.com](https://app.atcyrus.com).
-
----
-
-## More Documentation
-
-- **[End-to-End Community Guide](./docs/SELF_HOSTING.md)** - Complete community manual setup
-- **[Git & GitHub Setup](./docs/GIT_GITHUB.md)** - Git and GitHub CLI configuration for PRs
-- **[Git & GitLab Setup](./docs/GIT_GITLAB.md)** - Git and GitLab CLI configuration for MRs
-- **[Zulip Setup](./docs/ZULIP.md)** - Answer @mentions in Zulip topics and DMs
-- **[Plane Setup](./docs/PLANE.md)** - Take work from Plane work items (cloud or self-hosted)
-- **[Configuration Reference](./docs/CONFIG_FILE.md)** - Detailed config.json options
-- **[Cloudflare Tunnel Setup](./docs/CLOUDFLARE_TUNNEL.md)** - Expose your local instance
-- **[Setup Scripts](./docs/SETUP_SCRIPTS.md)** - Repository and global initialization scripts
-
----
+The Cyrus engine comes from [ceedaragents/cyrus](https://github.com/ceedaragents/cyrus). Its packages keep their `cyrus-*` names, CLI and `~/.cyrus` home, so upstream changes merge without renames. The session hub comes from `telegram-tmux-channels`, imported as ordinary source with its provenance manifests.
 
 ## License
 
-This project is licensed under the Apache 2.0 license - see the [LICENSE](LICENSE) file for details.
-
-## Credits
-
-This project builds on the technologies built by the awesome teams at Linear, and Claude by Anthropic:
-
-- [Linear API](https://linear.app/developers)
-- [Anthropic Claude Code](https://www.claude.com/product/claude-code)
+Apache 2.0 — see [LICENSE](LICENSE).

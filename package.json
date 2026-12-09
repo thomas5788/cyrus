@@ -1,8 +1,8 @@
 {
-	"name": "cyrus-monorepo",
+	"name": "ricochet",
 	"version": "1.0.1",
 	"private": true,
-	"description": "Monorepo for Cyrus - Linear Claude Agent integration",
+	"description": "Routes work between GitHub, chat and agent sessions",
 	"packageManager": "pnpm@10.33.1",
 	"type": "module",
 	"scripts": {

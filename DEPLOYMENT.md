@@ -5,8 +5,8 @@
 ## Repository contents
 
 ```text
-Cyrus root
-├── apps/* and packages/*         existing Cyrus CLI, workers, runners and transports
+Ricochet root
+├── apps/* and cyrus-* packages   Cyrus engine: CLI, workers, runners and transports
 ├── packages/telegram-tmux-channels   hub, Shepherd delivery, stubs, hooks and tests
 ├── packages/dsh-telegram-native      exact-session DSH transport and team replies
 ├── packages/dsh-telegram-live        DSH terminal panel and binding projection
